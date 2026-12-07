@@ -1,7 +1,7 @@
 [![CI/CD](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml)
 # PBI Credential 申請程式
 
-管理使用者身份、發放 Power BI 存取憑證，並集中管理語意模型分發的 FastAPI 服務，附帶 Vue 3 管理後台與使用者自助頁面。目前版本：**v3.4**。
+管理使用者身份、發放 Power BI 存取憑證，並集中管理語意模型分發的 FastAPI 服務，附帶 Vue 3 管理後台與使用者自助頁面。目前版本：**v3.5**。
 
 ## 架構概覽
 
@@ -276,7 +276,7 @@ Google 登入建立的帳號沒有 Azure AD 憑證、也沒有指派模型，在
 ## 語意模型版本
 
 管理員在 PBI 設定詳情頁（`/admin/pbi-configs/{id}` 的「語意模型版本」Tab）可：
-- 上傳原始 Power BI JSON（`clientDataModel` 格式），後端自動解析
+- 上傳原始 Power BI JSON（`clientDataModel` 格式），後端自動解析；計算表與計算欄位會保留 DAX 公式，格式不符時會說明錯在哪、怎麼修
 - 為版本命名、匯出版本
 - 指定 MCP 提供哪一版（預設跟隨最新版），新版本上傳後可以先驗證再切換
 - 「刪減項目」：從某版刪除不想讓 AI 看到的表／欄位／量值，另存成新版本；引用到被刪除項目的量值會列出提醒
@@ -284,8 +284,9 @@ Google 登入建立的帳號沒有 Azure AD 憑證、也沒有指派模型，在
 
 本地驗證解析結果：
 ```bash
-python scripts/chunk_model.py path/to/model.json
-# 輸出至 ./output/relationships.json 與 ./output/tables/
+python scripts/chunk_model.py path/to/model.json [--zip]
+# 輸出至 ./output/relationships.json 與 ./output/tables/，並印出摘要（表／欄位／量值／關聯數、找不到公式的計算欄位）
+# --zip 另外打包成 <檔名>_semantic_model.zip
 ```
 
 ## 資料模型
@@ -396,6 +397,7 @@ python -m pytest tests/ -v
 
 | 版本 | 日期 | 內容 | skill 端 |
 |------|------|------|----------|
+| v3.5 | 2026-12-07 | 語意模型解析換成新版 `chunk_model.py`：保留計算表（`expression`／`isCalculated`）與計算欄位（`isCalculated`＋`expression`）的 DAX；格式不符時上傳會說明錯在哪、怎麼修；沒有任何欄位或量值的模型不再接受上傳 | 不用改（`get_model_detail` 新增欄位，舊版本需重新上傳才有） |
 | v3.4 | 2026-12-07 | 存取歷史的 email 改成從歷史紀錄挑選（可多選），新增可展開的路徑篩選（例如只看 `run_query`／`get_query_ticket`／ticket 兌換），匯出 CSV 套用同樣篩選 | 不用改 |
 | v3.3 | 2026-11-27 | 伺服器查詢偵測 Power BI 單次查詢上限（`DaxRowCountNotSupported`／`DaxByteCountNotSupported`），新增 `truncated_reason`，截斷標記移到 `rows` 前面；截斷時 AI 先告知、再詢問使用者是否分批查詢。README 補齊到 v3.3 | 不用改（新增欄位），建議 SKILL.md 補截斷時的詢問範例 |
 | v3.2 | 2026-11-27 | 伺服器查詢「每個結果最多回傳列數」可設定上限從 1 萬放寬到 10 萬（預設仍 1000） | 不用改 |

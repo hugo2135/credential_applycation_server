@@ -581,7 +581,8 @@ async function handleUpload() {
     await refreshServing()
     await Promise.all([loadVersions(), loadSchema()])
   } catch (e: any) {
-    ElMessage.error(e.response?.data?.detail ?? '上傳失敗')
+    // 格式不符時後端會附「怎麼修」，訊息較長，停久一點
+    ElMessage.error({ message: e.response?.data?.detail ?? '上傳失敗', duration: 10000, showClose: true })
   } finally {
     uploading.value = false
   }

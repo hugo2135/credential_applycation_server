@@ -39,7 +39,8 @@ def _upload_model_version(client, admin_token, pbi_config_id):
         "pbi_config_id": pbi_config_id,
         "name": "v-next",
         "model_description": None,
-        "data": {"relationships": [], "tables": [{"name": "T2", "columns": [], "measures": []}]},
+        # 沒有任何欄位或量值的模型會被拒絕上傳，所以至少要有一個欄位
+        "data": {"relationships": [], "tables": [{"name": "T2", "columns": [{"name": "id"}], "measures": []}]},
     })
     assert res.status_code == 201
 

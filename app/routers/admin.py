@@ -36,7 +36,7 @@ from app.security import (
 )
 from app.routers.oauth import _issuer
 from app.system_settings import QUERY_EXECUTION_MODES, get_all_settings, secret_status, update_settings
-from scripts.chunk_model import parse_model
+from scripts.chunk_model import ModelFormatError, parse_model
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -880,6 +880,8 @@ def upload_model(
 ):
     try:
         relationships, tables = parse_model(body.data)
+    except ModelFormatError as e:
+        raise HTTPException(status_code=422, detail=f"語意模型格式不符：{e}\n怎麼修：{e.fix}")
     except Exception as e:
         raise HTTPException(status_code=422, detail=f"JSON 解析失敗：{e}")
 

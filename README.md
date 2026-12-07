@@ -1,7 +1,7 @@
 [![CI/CD](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml)
 # credential_application_server
 
-A FastAPI service that manages user identities, issues Power BI access credentials, and centrally distributes semantic-model metadata — with a built-in **OAuth 2.1 authorization server**, **MCP server**, **Google sign-in**, and optional **server-side query execution**, plus a Vue 3 admin console and user self-service portal. The governance backbone of the [nl-to-dax](https://github.com/hugo2135/nl-to-dax) self-service query platform. Current version: **v3.4**.
+A FastAPI service that manages user identities, issues Power BI access credentials, and centrally distributes semantic-model metadata — with a built-in **OAuth 2.1 authorization server**, **MCP server**, **Google sign-in**, and optional **server-side query execution**, plus a Vue 3 admin console and user self-service portal. The governance backbone of the [nl-to-dax](https://github.com/hugo2135/nl-to-dax) self-service query platform. Current version: **v3.5**.
 
 ## Architecture overview
 
@@ -107,6 +107,7 @@ Versions are tagged in git and reported by `FastAPI(version=...)` at `/docs`. Fr
 
 | Version | Date | Highlights |
 |---|---|---|
+| v3.5 | 2026-12-07 | New model parser: keeps calculated table/column DAX; actionable upload errors |
 | v3.4 | 2026-12-07 | Access-log filters: pick emails from history (multi-select) and an expandable path tree |
 | v3.3 | 2026-11-27 | Server queries detect Power BI result limits; `truncated_reason`; ask-before-batching on truncation |
 | v3.2 | 2026-11-27 | Configurable server-query row cap raised to 100,000 |
