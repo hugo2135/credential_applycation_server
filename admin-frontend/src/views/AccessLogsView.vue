@@ -5,7 +5,30 @@
     </el-alert>
 
     <div style="display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap">
-      <el-input v-model="filters.email" placeholder="依 Email 搜尋" clearable style="width: 220px" @keyup.enter="load" />
+      <el-select
+        v-model="filters.emails"
+        multiple
+        filterable
+        collapse-tags
+        collapse-tags-tooltip
+        clearable
+        placeholder="Email（可多選，輸入以過濾）"
+        style="width: 280px"
+      >
+        <el-option v-for="e in emailOptions" :key="e" :label="e" :value="e" />
+      </el-select>
+      <el-tree-select
+        v-model="filters.paths"
+        :data="pathTree"
+        multiple
+        show-checkbox
+        collapse-tags
+        collapse-tags-tooltip
+        clearable
+        node-key="value"
+        placeholder="路徑（可多選）"
+        style="width: 260px"
+      />
       <el-select v-model="filters.authMethod" placeholder="存取方式" clearable style="width: 160px">
         <el-option label="使用者登入 (SPA)" value="user_session" />
         <el-option label="OAuth (MCP)" value="oauth" />
@@ -111,10 +134,55 @@ function configName(id: string) {
   return configNames.value[id] ?? id
 }
 const filters = ref({
-  email: '',
+  emails: [] as string[],
+  paths: [] as string[],
   authMethod: '',
   range: null as [Date, Date] | null,
 })
+
+interface PathNode {
+  value: string
+  label: string
+  children?: PathNode[]
+}
+
+const emailOptions = ref<string[]>([])
+const pathTree = ref<PathNode[]>([])
+
+// 把 ["/mcp", "/mcp/run_query", "/api/ticket/redeem"] 組成樹。tree-select 勾父節點時 v-model 只會
+// 留下葉節點，所以只有葉節點的 value 是真的路徑；中間節點用 "dir:" 前綴當 key。
+// "/mcp" 這種本身也是路徑、底下又有子路徑的，另外掛一個葉節點代表它自己，
+// 選它只比對 "/mcp" 那一筆，不會連帶選到底下的 tool。
+function buildPathTree(paths: string[]): PathNode[] {
+  const root: PathNode = { value: 'dir:', label: '', children: [] }
+  const selfLeaves = new Map<PathNode, string>()
+  for (const path of paths) {
+    let node = root
+    let prefix = ''
+    for (const seg of path.split('/').filter(Boolean)) {
+      prefix += `/${seg}`
+      node.children ??= []
+      let child = node.children.find((c) => c.label === seg)
+      if (!child) {
+        child = { value: `dir:${prefix}`, label: seg }
+        node.children.push(child)
+      }
+      node = child
+    }
+    selfLeaves.set(node, path)
+  }
+  const finalize = (node: PathNode) => {
+    const self = selfLeaves.get(node)
+    if (!node.children?.length) {
+      if (self) node.value = self
+      return
+    }
+    node.children.forEach(finalize)
+    if (self) node.children.unshift({ value: self, label: node.label === 'mcp' ? '（連線／協定）' : '（本身）' })
+  }
+  root.children!.forEach(finalize)
+  return root.children!
+}
 
 const authMethodLabels: Record<string, string> = {
   user_session: '使用者登入',
@@ -138,13 +206,25 @@ function authMethodTag(m: string) {
   return authMethodTags[m] ?? 'info'
 }
 
+// 多選要送成 email=a&email=b（FastAPI 的寫法）；axios 預設會把陣列送成 email[]=a，所以自己組
 function buildParams() {
-  const params: Record<string, string> = {}
-  if (filters.value.email) params.email = filters.value.email
-  if (filters.value.authMethod) params.auth_method = filters.value.authMethod
-  if (filters.value.range?.[0]) params.start = filters.value.range[0].toISOString()
-  if (filters.value.range?.[1]) params.end = filters.value.range[1].toISOString()
+  const params = new URLSearchParams()
+  filters.value.emails.forEach((e) => params.append('email', e))
+  filters.value.paths.forEach((p) => params.append('path', p))
+  if (filters.value.authMethod) params.append('auth_method', filters.value.authMethod)
+  if (filters.value.range?.[0]) params.append('start', filters.value.range[0].toISOString())
+  if (filters.value.range?.[1]) params.append('end', filters.value.range[1].toISOString())
   return params
+}
+
+async function loadFilterOptions() {
+  try {
+    const { data } = await http.get<{ emails: string[]; paths: string[] }>('/access-logs/filters')
+    emailOptions.value = data.emails
+    pathTree.value = buildPathTree(data.paths)
+  } catch {
+    // 選項抓不到時下拉是空的，其他篩選照樣能用
+  }
 }
 
 async function load() {
@@ -183,7 +263,7 @@ async function loadConfigNames() {
 }
 
 onMounted(async () => {
-  await Promise.all([load(), loadConfigNames()])
+  await Promise.all([load(), loadConfigNames(), loadFilterOptions()])
 })
 </script>
 

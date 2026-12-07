@@ -131,6 +131,39 @@ def test_access_logs_export_csv(client, admin_token, active_user):
     assert any(row[1] == email for row in rows[1:])
 
 
+def test_access_log_filters_by_emails_and_paths(client, admin_token, active_user):
+    email, password = active_user
+    user_token = _user_login(client, email, password)
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+    client.get("/auth/me", headers=user_headers)
+    token_id = client.post("/auth/mcp-tokens", headers=user_headers, json={"name": "x"}).json()["id"]
+    assert client.delete(f"/auth/mcp-tokens/{token_id}", headers=user_headers).status_code == 204
+
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    options = client.get("/api/admin/access-logs/filters", headers=admin_headers).json()
+    assert email in options["emails"]
+    # 路徑裡的 uuid 合併成 {id}，選項才不會每筆都不一樣
+    assert "/auth/mcp-tokens/{id}" in options["paths"]
+    assert not any(token_id in p for p in options["paths"])
+
+    def paths_for(*paths):
+        params = [("email", email), ("email", "nobody@example.com")] + [("path", p) for p in paths]
+        logs = client.get("/api/admin/access-logs", headers=admin_headers, params=params).json()
+        assert logs and all(l["email"] == email for l in logs)
+        return {l["path"] for l in logs}
+
+    assert paths_for("/auth/me") == {"/auth/me"}
+    assert paths_for("/auth/mcp-tokens/{id}") == {f"/auth/mcp-tokens/{token_id}"}
+    # 一般路徑完全比對：選 /auth/mcp-tokens 不會連帶選到 /auth/mcp-tokens/{id}
+    assert paths_for("/auth/mcp-tokens") == {"/auth/mcp-tokens"}
+    assert paths_for("/auth/me", "/auth/mcp-tokens") == {"/auth/me", "/auth/mcp-tokens"}
+
+    res = client.get("/api/admin/access-logs/export", headers=admin_headers,
+                     params=[("email", email), ("path", "/auth/me")])
+    rows = list(csv.reader(io.StringIO(res.text)))[1:]
+    assert rows and all(row[4] == "/auth/me" for row in rows)
+
+
 @pytest.mark.anyio
 async def test_tool_access_records_target_pbi_config(client, admin_token, mcp_access_token, live_server):
     """get_model_detail／get_query_ticket 要把「這次針對哪個 PBI 設定」記進 detail。

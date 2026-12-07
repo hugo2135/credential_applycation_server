@@ -1,7 +1,7 @@
 [![CI/CD](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml)
 # PBI Credential 申請程式
 
-管理使用者身份、發放 Power BI 存取憑證，並集中管理語意模型分發的 FastAPI 服務，附帶 Vue 3 管理後台與使用者自助頁面。目前版本：**v3.3**。
+管理使用者身份、發放 Power BI 存取憑證，並集中管理語意模型分發的 FastAPI 服務，附帶 Vue 3 管理後台與使用者自助頁面。目前版本：**v3.4**。
 
 ## 架構概覽
 
@@ -110,7 +110,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 | `/admin/users` | 管理員 | 使用者管理（開通、Azure AD 憑證、指派模型、查詢權限檢測、查詢方式、管理員權限、Google 綁定） |
 | `/admin/pbi-configs` | 管理員 | PBI 設定列表（建立／刪除） |
 | `/admin/pbi-configs/{id}` | 管理員 | PBI 設定詳情（Tab：基本設定／語意模型版本／篩選規則／查詢模式／篩選欄位別名，一站式管理） |
-| `/admin/access-logs` | 管理員 | 存取歷史查詢／匯出 CSV（含伺服器查詢的 DAX、錯誤原因、耗時，保留 90 天） |
+| `/admin/access-logs` | 管理員 | 存取歷史查詢／匯出 CSV（可依 email、路徑樹狀多選篩選；含伺服器查詢的 DAX、錯誤原因、耗時，保留 90 天） |
 | `/admin/settings` | 管理員 | 系統設定（Tab：伺服器查詢、登入與註冊） |
 
 ## API 端點
@@ -231,7 +231,8 @@ Access token 是 1 小時效期的 JWT；refresh token 90 天效期、每次使�
 | PUT | `/api/admin/users/batch-pbi-configs` | 批次指派 PBI 設定給多位使用者（只新增，不移除既有指派） |
 | POST | `/api/admin/users/batch-query-execution` | 批次切換查詢方式（`edge`／`server`） |
 | POST | `/api/admin/users/batch-delete` | 批次刪除多位使用者 |
-| GET | `/api/admin/access-logs` | 查詢存取歷史（可依 email/auth_method/時間區間篩選，只留 90 天） |
+| GET | `/api/admin/access-logs/filters` | 篩選選項：歷史紀錄裡出現過的 email 與路徑（路徑中的 ID 合併成 `{id}`） |
+| GET | `/api/admin/access-logs` | 查詢存取歷史（可依 email、路徑（皆可多選）、auth_method、時間區間篩選，只留 90 天） |
 | GET | `/api/admin/access-logs/export` | 匯出存取歷史為 CSV（含 `query_text`、`error`、`duration_ms`） |
 | GET / PUT | `/api/admin/settings` | 讀取／更新系統設定（伺服器查詢參數、新使用者預設查詢方式、允許網域、Google 登入） |
 | GET | `/api/admin/pbi-configs` | 列出所有 PBI 設定 |
@@ -395,6 +396,7 @@ python -m pytest tests/ -v
 
 | 版本 | 日期 | 內容 | skill 端 |
 |------|------|------|----------|
+| v3.4 | 2026-12-07 | 存取歷史的 email 改成從歷史紀錄挑選（可多選），新增可展開的路徑篩選（例如只看 `run_query`／`get_query_ticket`／ticket 兌換），匯出 CSV 套用同樣篩選 | 不用改 |
 | v3.3 | 2026-11-27 | 伺服器查詢偵測 Power BI 單次查詢上限（`DaxRowCountNotSupported`／`DaxByteCountNotSupported`），新增 `truncated_reason`，截斷標記移到 `rows` 前面；截斷時 AI 先告知、再詢問使用者是否分批查詢。README 補齊到 v3.3 | 不用改（新增欄位），建議 SKILL.md 補截斷時的詢問範例 |
 | v3.2 | 2026-11-27 | 伺服器查詢「每個結果最多回傳列數」可設定上限從 1 萬放寬到 10 萬（預設仍 1000） | 不用改 |
 | v3.1 | 2026-11-23 | 管理員帳號：一般帳號加上管理員權限，可用帳密或 Google 登入後台，ADMIN_SECRET 保留為備援 | 不用改 |

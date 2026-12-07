@@ -2,6 +2,7 @@ import csv
 import io
 import os
 import json
+import re
 import secrets as _secrets
 from datetime import datetime
 from typing import Any, Literal, Optional
@@ -12,7 +13,7 @@ from fastapi.responses import Response
 from fastapi import APIRouter, Depends, HTTPException, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -356,16 +357,41 @@ def batch_delete_users(
 
 # ── 存取歷史（/dashboard、/mcp、/mcp-tokens、/api 等，只留 90 天） ────────────────
 
+# 路徑裡的資源 ID（書籤、token 等的 uuid）每筆都不同，篩選選項要合併成 {id}，不然樹會被灌爆
+_ID_SEGMENT_RE = re.compile(r"^[0-9a-fA-F-]{16,}$")
+_ID_PLACEHOLDER = "{id}"
+
+
+def _path_pattern(path: str) -> str:
+    return "/".join(_ID_PLACEHOLDER if _ID_SEGMENT_RE.match(seg) else seg for seg in path.split("/"))
+
+
+def _escape_like(text: str) -> str:
+    # get_query_ticket 這類路徑本身含底線，LIKE 裡的 _ 是萬用字元，要跳脫
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _path_condition(pattern: str):
+    """一般路徑完全比對（所以選 "/mcp" 不會連帶選到 "/mcp/run_query"）；含 {id} 的才用 LIKE。"""
+    if _ID_PLACEHOLDER not in pattern:
+        return AccessLog.path == pattern
+    like = "%".join(_escape_like(part) for part in pattern.split(_ID_PLACEHOLDER))
+    return AccessLog.path.like(like, escape="\\")
+
+
 def _filtered_access_logs(
     db: Session,
-    email: Optional[str],
+    emails: Optional[list[str]],
+    paths: Optional[list[str]],
     auth_method: Optional[str],
     start: Optional[datetime],
     end: Optional[datetime],
 ):
     q = db.query(AccessLog)
-    if email:
-        q = q.filter(AccessLog.email.ilike(f"%{email}%"))
+    if emails:
+        q = q.filter(AccessLog.email.in_(emails))
+    if paths:
+        q = q.filter(or_(*(_path_condition(p) for p in paths)))
     if auth_method:
         q = q.filter(AccessLog.auth_method == auth_method)
     if start:
@@ -375,9 +401,18 @@ def _filtered_access_logs(
     return q.order_by(AccessLog.created_at.desc())
 
 
+@router.get("/access-logs/filters")
+def access_log_filter_options(_=Depends(_require_admin_jwt), db: Session = Depends(get_db)):
+    """篩選選項從現有紀錄抓：新增 MCP tool 後選項自動出現；已刪除的使用者只要紀錄還在也選得到。"""
+    emails = [e for (e,) in db.query(AccessLog.email).filter(AccessLog.email.isnot(None)).distinct()]
+    paths = {_path_pattern(p) for (p,) in db.query(AccessLog.path).distinct()}
+    return {"emails": sorted(emails), "paths": sorted(paths)}
+
+
 @router.get("/access-logs")
 def list_access_logs(
-    email: Optional[str] = Query(None, description="依 email 模糊搜尋"),
+    email: Optional[list[str]] = Query(None, description="可帶多個，完全比對"),
+    path: Optional[list[str]] = Query(None, description="可帶多個；含 {id} 的會比對任意 ID"),
     auth_method: Optional[str] = Query(None, description="user_session / oauth / pat / mask_key"),
     start: Optional[datetime] = Query(None),
     end: Optional[datetime] = Query(None),
@@ -385,7 +420,7 @@ def list_access_logs(
     _=Depends(_require_admin_jwt),
     db: Session = Depends(get_db),
 ):
-    rows = _filtered_access_logs(db, email, auth_method, start, end).limit(limit).all()
+    rows = _filtered_access_logs(db, email, path, auth_method, start, end).limit(limit).all()
     return [
         {
             "id": r.id,
@@ -407,14 +442,15 @@ def list_access_logs(
 
 @router.get("/access-logs/export")
 def export_access_logs(
-    email: Optional[str] = Query(None),
+    email: Optional[list[str]] = Query(None),
+    path: Optional[list[str]] = Query(None),
     auth_method: Optional[str] = Query(None),
     start: Optional[datetime] = Query(None),
     end: Optional[datetime] = Query(None),
     _=Depends(_require_admin_jwt),
     db: Session = Depends(get_db),
 ):
-    rows = _filtered_access_logs(db, email, auth_method, start, end).all()
+    rows = _filtered_access_logs(db, email, path, auth_method, start, end).all()
 
     buf = io.StringIO()
     writer = csv.writer(buf)

@@ -1,7 +1,7 @@
 [![CI/CD](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml)
 # credential_application_server
 
-A FastAPI service that manages user identities, issues Power BI access credentials, and centrally distributes semantic-model metadata — with a built-in **OAuth 2.1 authorization server**, **MCP server**, **Google sign-in**, and optional **server-side query execution**, plus a Vue 3 admin console and user self-service portal. The governance backbone of the [nl-to-dax](https://github.com/hugo2135/nl-to-dax) self-service query platform. Current version: **v3.3**.
+A FastAPI service that manages user identities, issues Power BI access credentials, and centrally distributes semantic-model metadata — with a built-in **OAuth 2.1 authorization server**, **MCP server**, **Google sign-in**, and optional **server-side query execution**, plus a Vue 3 admin console and user self-service portal. The governance backbone of the [nl-to-dax](https://github.com/hugo2135/nl-to-dax) self-service query platform. Current version: **v3.4**.
 
 ## Architecture overview
 
@@ -87,7 +87,7 @@ The modes are mutually exclusive; calling the wrong tool returns a message point
 - **Semantic-model versioning**: upload raw Power BI model JSON, name and export versions, pin which version MCP serves, and derive trimmed versions that hide tables/columns/measures from the AI (with DAX dependency warnings)
 - One consolidated admin page per PBI config (`/admin/pbi-configs/{id}`) — connection settings, model versions, filters, query modes, and column aliases, with form editors and a JSON mode
 - PBI config **duplicate** and **batch update** scoped to workspace/dataset ID and column aliases only — filters and query modes are deliberately excluded since they're meant to differ per config
-- **Access history**: authenticated hits to `/auth/*`, `/mcp` (plus one entry per tool call, recorded after execution with error and duration), the legacy `/api/*`, and ticket redemption; server-mode DAX is stored verbatim. 90-day retention with a CSV export at `/admin/access-logs`
+- **Access history**: authenticated hits to `/auth/*`, `/mcp` (plus one entry per tool call, recorded after execution with error and duration), the legacy `/api/*`, and ticket redemption; server-mode DAX is stored verbatim. 90-day retention, filterable by email and an expandable path tree, with a CSV export at `/admin/access-logs`
 - **System settings** page (`/admin/settings`) for server-query limits, the default query mode for new users, allowed email domains, and Google sign-in
 
 ## Testing
@@ -107,6 +107,7 @@ Versions are tagged in git and reported by `FastAPI(version=...)` at `/docs`. Fr
 
 | Version | Date | Highlights |
 |---|---|---|
+| v3.4 | 2026-12-07 | Access-log filters: pick emails from history (multi-select) and an expandable path tree |
 | v3.3 | 2026-11-27 | Server queries detect Power BI result limits; `truncated_reason`; ask-before-batching on truncation |
 | v3.2 | 2026-11-27 | Configurable server-query row cap raised to 100,000 |
 | v3.1 | 2026-11-23 | Admin accounts (admin flag on user accounts, password or Google sign-in) |
