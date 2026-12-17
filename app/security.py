@@ -85,19 +85,52 @@ def issue_credential_jwt(payload: dict, expires_at: datetime | None = None) -> s
     return jwt.encode(data, _get_secret(), algorithm=JWT_ALGORITHM)
 
 
-def issue_admin_jwt(user_id: str | None = None, email: str | None = None) -> str:
-    """用管理員帳號（帳密或 Google）登入時帶上是誰；用 ADMIN_SECRET 登入則兩者皆無。"""
+# 管理後台 session：閒置 1 小時登出，有打 API 就續期，但從登入起算最多 12 小時。
+# 絕對上限是為了 token 外洩時不能靠持續使用無限延長。
+ADMIN_SESSION_IDLE = timedelta(hours=1)
+ADMIN_SESSION_MAX = timedelta(hours=12)
+ADMIN_SESSION_REFRESH_WITHIN = timedelta(minutes=30)
+
+
+def issue_admin_jwt(user_id: str | None = None, email: str | None = None, auth_time: int | None = None) -> str:
+    """用管理員帳號（帳密或 Google）登入時帶上是誰；用 ADMIN_SECRET 登入則兩者皆無。
+    auth_time 是登入當下的時間，續期時沿用，絕對上限從它起算。"""
     now = datetime.now(timezone.utc)
+    auth_time = auth_time or int(now.timestamp())
+    exp = min(now + ADMIN_SESSION_IDLE, datetime.fromtimestamp(auth_time, timezone.utc) + ADMIN_SESSION_MAX)
     payload = {
         "role": "admin",
         "iss": "admin-session",
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(hours=1)).timestamp()),
+        "auth_time": auth_time,
+        "exp": int(exp.timestamp()),
     }
     if user_id:
         payload["sub"] = user_id
         payload["email"] = email
     return jwt.encode(payload, _get_secret(), algorithm=JWT_ALGORITHM)
+
+
+def refreshed_admin_jwt(payload: dict, db: Session) -> str | None:
+    """快到期的管理員 token 換一張新的；不需要或不能續期時回傳 None（讓它自然過期）。
+
+    管理員 JWT 平常不查 DB，被拿掉權限或停用的人在 token 到期前仍能用。續期如果不重新檢查，
+    這段空窗會被無限延長，所以帳號登入的 token 續期前要確認仍是開通的管理員。
+    ADMIN_SECRET 登入的 token 沒有綁帳號，只受絕對上限限制。"""
+    now = datetime.now(timezone.utc)
+    if datetime.fromtimestamp(payload["exp"], timezone.utc) - now > ADMIN_SESSION_REFRESH_WITHIN:
+        return None
+    # v3.6 之前發的 token 沒有 auth_time，以發出時間代替
+    auth_time = payload.get("auth_time") or payload["iat"]
+    if datetime.fromtimestamp(auth_time, timezone.utc) + ADMIN_SESSION_MAX <= datetime.fromtimestamp(payload["exp"], timezone.utc):
+        return None  # 已經頂到絕對上限，換了也不會更久
+    user_id = payload.get("sub")
+    if user_id:
+        from app.models import User
+        user = db.get(User, user_id)
+        if not user or admin_login_denial(user):
+            return None
+    return issue_admin_jwt(user_id, payload.get("email"), auth_time)
 
 
 def admin_login_denial(user) -> str | None:

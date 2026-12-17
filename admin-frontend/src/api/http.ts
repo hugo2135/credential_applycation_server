@@ -13,7 +13,12 @@ http.interceptors.request.use((config) => {
 })
 
 http.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    // 有操作就續期：token 快到期時後端會附一張新的（登入起算最多 12 小時）
+    const refreshed = res.headers['x-refreshed-token']
+    if (refreshed) useAuthStore().setToken(refreshed)
+    return res
+  },
   (error) => {
     if (error.response?.status === 401) {
       useAuthStore().logout()

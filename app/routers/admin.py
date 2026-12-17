@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Literal, Optional
 
 from fastapi import Query
-from fastapi.responses import Response
+from fastapi import Response
 
 from fastapi import APIRouter, Depends, HTTPException, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -32,6 +32,7 @@ from app.security import (
     authenticate_user,
     encrypt_secret,
     issue_admin_jwt,
+    refreshed_admin_jwt,
     verify_admin_jwt,
 )
 from app.routers.oauth import _issuer
@@ -44,9 +45,17 @@ _bearer = HTTPBearer()
 
 
 def _require_admin_jwt(
+    response: Response,
     credentials: HTTPAuthorizationCredentials = Security(_bearer),
+    db: Session = Depends(get_db),
 ) -> dict:
-    return verify_admin_jwt(credentials.credentials)
+    payload = verify_admin_jwt(credentials.credentials)
+    # 有操作就續期：快到期時在回應 header 附一張新 token，前端 http.ts 收到就換掉。
+    # 直接回傳 Response 物件的端點（例如 CSV 匯出）不會帶這個 header，下一個請求再換即可。
+    new_token = refreshed_admin_jwt(payload, db)
+    if new_token:
+        response.headers["X-Refreshed-Token"] = new_token
+    return payload
 
 
 # ── 管理員登入 ──────────────────────────────────────────────────────────────

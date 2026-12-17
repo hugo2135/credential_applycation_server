@@ -1,7 +1,7 @@
 [![CI/CD](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml)
 # PBI Credential 申請程式
 
-管理使用者身份、發放 Power BI 存取憑證，並集中管理語意模型分發的 FastAPI 服務，附帶 Vue 3 管理後台與使用者自助頁面。目前版本：**v3.5**。
+管理使用者身份、發放 Power BI 存取憑證，並集中管理語意模型分發的 FastAPI 服務，附帶 Vue 3 管理後台與使用者自助頁面。目前版本：**v3.6**。
 
 ## 架構概覽
 
@@ -106,7 +106,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 | `/dashboard` | 使用者 | 查看帳號狀態、領取 PBI_MASK_KEY |
 | `/bookmarks` | 使用者 | 我的書籤（查看、刪除、匯出匯入；書籤由 skill 透過 MCP tool 存入） |
 | `/mcp-tokens` | 使用者 | MCP 連線設定：手動取得 OAuth 用戶端 ID（Gemini 這類不做 DCR 的 client）、產生／撤銷 Personal Access Token（Antigravity 這類不支援 OAuth 的 client） |
-| `/admin/login` | 管理員 | 管理員帳號登入（帳密或 Google），可切換為 ADMIN_SECRET 登入，取得 1 小時 JWT |
+| `/admin/login` | 管理員 | 管理員帳號登入（帳密或 Google），可切換為 ADMIN_SECRET 登入。閒置 1 小時自動登出，有操作就續期，登入起算最多 12 小時 |
 | `/admin/users` | 管理員 | 使用者管理（開通、Azure AD 憑證、指派模型、查詢權限檢測、查詢方式、管理員權限、Google 綁定） |
 | `/admin/pbi-configs` | 管理員 | PBI 設定列表（建立／刪除） |
 | `/admin/pbi-configs/{id}` | 管理員 | PBI 設定詳情（Tab：基本設定／語意模型版本／篩選規則／查詢模式／篩選欄位別名，一站式管理） |
@@ -213,7 +213,7 @@ Access token 是 1 小時效期的 JWT；refresh token 90 天效期、每次使�
 
 | 方法 | 路徑 | 說明 |
 |------|------|------|
-| POST | `/api/admin/login/password` | 管理員帳號帳密登入（需具管理員權限，共用登入鎖定規則），回傳 1 小時 admin JWT |
+| POST | `/api/admin/login/password` | 管理員帳號帳密登入（需具管理員權限，共用登入鎖定規則），回傳 admin JWT（閒置 1 小時過期，快到期時管理 API 會在 `X-Refreshed-Token` header 附新的，登入起算最多 12 小時） |
 | POST | `/api/admin/login` | 輸入 ADMIN_SECRET 登入（備援） |
 | GET | `/api/admin/users` | 列出所有使用者 |
 | PATCH | `/api/admin/users/activate` | 開通／停用帳號、設到期日 |
@@ -397,6 +397,7 @@ python -m pytest tests/ -v
 
 | 版本 | 日期 | 內容 | skill 端 |
 |------|------|------|----------|
+| v3.6 | 2026-12-17 | 管理後台改成閒置 1 小時才登出：有操作（打 API）就自動續期，登入起算最多 12 小時；續期時重新檢查帳號仍是開通的管理員 | 不用改 |
 | v3.5 | 2026-12-07 | 語意模型解析換成新版 `chunk_model.py`：保留計算表（`expression`／`isCalculated`）與計算欄位（`isCalculated`＋`expression`）的 DAX；格式不符時上傳會說明錯在哪、怎麼修；沒有任何欄位或量值的模型不再接受上傳 | 不用改（`get_model_detail` 新增欄位，舊版本需重新上傳才有） |
 | v3.4 | 2026-12-07 | 存取歷史的 email 改成從歷史紀錄挑選（可多選），新增可展開的路徑篩選（例如只看 `run_query`／`get_query_ticket`／ticket 兌換），匯出 CSV 套用同樣篩選 | 不用改 |
 | v3.3 | 2026-11-27 | 伺服器查詢偵測 Power BI 單次查詢上限（`DaxRowCountNotSupported`／`DaxByteCountNotSupported`），新增 `truncated_reason`，截斷標記移到 `rows` 前面；截斷時 AI 先告知、再詢問使用者是否分批查詢。README 補齊到 v3.3 | 不用改（新增欄位），建議 SKILL.md 補截斷時的詢問範例 |

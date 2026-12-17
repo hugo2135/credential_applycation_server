@@ -1,7 +1,7 @@
 [![CI/CD](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/hugo2135/credential_applycation_server/actions/workflows/ci-cd.yml)
 # credential_application_server
 
-A FastAPI service that manages user identities, issues Power BI access credentials, and centrally distributes semantic-model metadata — with a built-in **OAuth 2.1 authorization server**, **MCP server**, **Google sign-in**, and optional **server-side query execution**, plus a Vue 3 admin console and user self-service portal. The governance backbone of the [nl-to-dax](https://github.com/hugo2135/nl-to-dax) self-service query platform. Current version: **v3.5**.
+A FastAPI service that manages user identities, issues Power BI access credentials, and centrally distributes semantic-model metadata — with a built-in **OAuth 2.1 authorization server**, **MCP server**, **Google sign-in**, and optional **server-side query execution**, plus a Vue 3 admin console and user self-service portal. The governance backbone of the [nl-to-dax](https://github.com/hugo2135/nl-to-dax) self-service query platform. Current version: **v3.6**.
 
 ## Architecture overview
 
@@ -75,7 +75,7 @@ The modes are mutually exclusive; calling the wrong tool returns a message point
 - Per-user Azure AD Service Principal credentials; Client Secrets stored with **AES-256-GCM** encryption and **never sent to any client** — the server performs the token exchange itself
 - `PBI_MASK_KEY`, refresh tokens, Personal Access Tokens, and tickets stored as hashes only; plaintext shown exactly once
 - Power BI access tokens are never returned through MCP and never stored
-- Separate JWT scopes and lifetimes (user 8 h / admin 1 h); optional IP allow-list (OAuth, MCP, and ticket redemption are exempt by design)
+- Separate JWT scopes and lifetimes (user 8 h; admin 1 h idle, renewed on activity up to 12 h); optional IP allow-list (OAuth, MCP, and ticket redemption are exempt by design)
 - Login lockout after 5 failed attempts (admin-unlockable), shared across the user portal, MCP authorization, and admin password login
 - **Caddy** TLS termination with automatic Let's Encrypt certificates; only 80/443 exposed, the app container is never directly reachable
 
@@ -107,6 +107,7 @@ Versions are tagged in git and reported by `FastAPI(version=...)` at `/docs`. Fr
 
 | Version | Date | Highlights |
 |---|---|---|
+| v3.6 | 2026-12-17 | Admin sessions slide on activity (1 h idle, 12 h absolute cap), re-checking the admin role on refresh |
 | v3.5 | 2026-12-07 | New model parser: keeps calculated table/column DAX; actionable upload errors |
 | v3.4 | 2026-12-07 | Access-log filters: pick emails from history (multi-select) and an expandable path tree |
 | v3.3 | 2026-11-27 | Server queries detect Power BI result limits; `truncated_reason`; ask-before-batching on truncation |

@@ -23,7 +23,7 @@ FastAPI 後端                 Vue 3 SPA（同一 origin）
 
 | 對象 | 方式 |
 |------|------|
-| 管理員 SPA | 管理員帳號 = 一般使用者帳號 + `User.is_admin`（在 `/admin/users` 授予，須為開通狀態），用 `POST /api/admin/login/password`（帳密，共用 `authenticate_user` 的鎖定規則）或 Google 登入（不會建帳號）→ 1 hr HS256 JWT，帶 `sub`/`email`。`POST /api/admin/login`（ADMIN_SECRET）永遠保留，JWT 不帶身分，是新部署（第一位管理員靠它登入後自己勾選）／Google 設定壞掉時的備援。管理員不能拿掉自己的權限 |
+| 管理員 SPA | 管理員帳號 = 一般使用者帳號 + `User.is_admin`（在 `/admin/users` 授予，須為開通狀態），用 `POST /api/admin/login/password`（帳密，共用 `authenticate_user` 的鎖定規則）或 Google 登入（不會建帳號）→ HS256 JWT，帶 `sub`/`email`/`auth_time`。閒置 1 hr 過期；剩不到 30 分鐘時 `_require_admin_jwt` 在回應 header `X-Refreshed-Token` 附新 token（`http.ts` 收到就換），但從 `auth_time` 起算最多 12 hr。續期時帳號登入的 token 會重查是否仍為開通的管理員（JWT 平常不查 DB，不重查會讓被拿掉權限的人無限續期）。`POST /api/admin/login`（ADMIN_SECRET）永遠保留，JWT 不帶身分，是新部署（第一位管理員靠它登入後自己勾選）／Google 設定壞掉時的備援。管理員不能拿掉自己的權限 |
 | 使用者 SPA | POST /auth/login（帳密） → user session JWT，Bearer。或 Google 登入 |
 | MCP connector | OAuth 2.1 + PKCE（`/oauth/authorize` 沿用使用者帳密登入，或用 Google 登入）→ 1 hr access JWT + 90 天 refresh token（每次使用輪換，只存 hash） |
 | MCP connector（支援 OAuth 但不做 DCR，要手動填用戶端 ID，如 Gemini 網頁版） | 使用者在 `/mcp-tokens` 貼上 client 的重新導向 URI，`POST /auth/oauth-clients` 代為註冊並回傳 client_id（同一 URI 一律回同一個 ID，所有人共用）；之後走一般 OAuth + PKCE。`/oauth/token` 也接受 HTTP Basic 帶 client_id，密鑰忽略 |
